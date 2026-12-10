@@ -1,0 +1,28 @@
+#!/bin/sh
+# 本機專用檔案保護 hook：防止受保護檔案被推送到遠端
+
+PROTECTED_FILES="CLAUDE.md GEMINI.md AGENTS.md PROJECT_GUIDE.md .cursor/rules/main.mdc"
+
+while read local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_sha" = "0000000000000000000000000000000000000000" ]; then
+    range="$local_sha"
+  else
+    range="$remote_sha..$local_sha"
+  fi
+
+  for file in $PROTECTED_FILES; do
+    if git diff --name-only "$range" 2>/dev/null | grep -qF "$file"; then
+      echo ""
+      echo "⚠️  本機專用檔案禁止推送到遠端"
+      echo "    偵測到受保護檔案：$file"
+      echo ""
+      echo "    這些檔案僅供本機備份，請勿推送至任何遠端 repository。"
+      echo "    若確認要推送，請先將該檔案從 .gitignore 移除，"
+      echo "    或使用 git push --no-verify（不建議）。"
+      echo ""
+      exit 1
+    fi
+  done
+done
+
+exit 0
