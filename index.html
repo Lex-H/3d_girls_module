@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0,
+        viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#1a1a2e" />
+  <title>3D Girls Module</title>
+
+  <!-- 套件樣式 -->
+  <link rel="stylesheet" href="css/gm-core.css" />
+
+  <style>
+    /* 獨立運作 demo 的頁面底層樣式，不屬於套件 */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d0d1a;
+    }
+    #gm-app {
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+
+  <!--
+    Three.js importmap（鎖定 r160）
+    重要：必須在所有 type="module" script 之前
+    嵌入其他頁面時，宿主頁面也需要加入此 importmap（或宿主自己管理 Three.js）
+  -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three":         "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+
+<body>
+  <!-- 全螢幕容器，GirlsModule 會在此注入 .gm-root 及所有 UI -->
+  <div id="gm-app"></div>
+
+  <script type="module">
+    import { GirlsModule } from './js/main.js';
+
+    new GirlsModule('#gm-app', {
+      modelsBasePath: 'assets/models/',
+      models: [
+        { name: '三月七',   file: 'march7/星穹铁道—三月七3.pmx' },
+        { name: '火花',    file: 'sparkle_hsr/星穹铁道—火花（皮肤）（修2）.pmx' },
+        { name: '桑多涅',  file: '【桑多涅】_by_原神_e06bb339ac99ae18f7cf88d619e9b975/桑多涅.pmx' },
+        { name: '花火',    file: 'firefly_hsr/firefly/豪鳶3.0.pmx' },
+        // TODO: 重命名以下資料夾為安全英文名（需手動在 Explorer 操作，Windows 鎖定無法程式化完成）：
+        //   【桑多涅】_by_原神_e06b... → sandrone_genshin
+        //   沃雅妮莎_by_原神_38d0... → wyanessa_genshin
+        //   firefly_hsr 目前是 junction，原始資料夾 星穹铁道—花火_... → 重命名後更新此路徑並刪除 junction
+        { name: '沃雅妮莎', file: '沃雅妮莎_by_原神_38d02a4776171baabd5f3ce9584fb227/沃雅妮莎.pmx' },
+      ],
+      bgColor: '#1a1a2e',
+    });
+  </script>
+</body>
+</html>
