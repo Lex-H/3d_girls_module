@@ -21,8 +21,9 @@ export class UIManager {
     this._onPlayPause   = callbacks.onPlayPause   ?? (() => {});
     this._onVMDLoad     = callbacks.onVMDLoad     ?? (() => {});
 
-    this._toastTimer = null;
-    this._isRotating = false;
+    this._toastTimer   = null;
+    this._isRotating   = false;
+    this._dropdownOpen = false;
 
     this._buildDOM();
     this._bindEvents();
@@ -55,24 +56,37 @@ export class UIManager {
     this._vmdInput.style.display = 'none';
     this._root.appendChild(this._vmdInput);
 
+    // ── 角色下拉選單（浮層，掛在 root，非 panel 內部） ──
+    this._charDropdown = null;
+    this._btnCharSelect = null;
+
+    if (this._models.length > 0) {
+      this._charDropdown = this._createElement('div', 'gm-char-dropdown');
+      this._charDropdown.setAttribute('role', 'listbox');
+      this._charDropdown.setAttribute('aria-label', '選擇角色');
+      this._models.forEach(m => {
+        const opt = this._createElement('button', 'gm-char-option');
+        opt.type = 'button';
+        opt.dataset.model = m.file;
+        opt.textContent   = m.name;
+        opt.setAttribute('role', 'option');
+      this._charDropdown.appendChild(opt);
+      });
+      this._root.appendChild(this._charDropdown);
+    }
+
     // Control panel
     const panel = this._createElement('div', 'gm-panel');
     panel.setAttribute('aria-label', '場景控制');
 
-    // 角色按鈕群
+    // 角色選擇觸發按鈕（置於 panel 最左）
     if (this._models.length > 0) {
-      const charGroup = this._createElement('div', 'gm-char-btns');
-      charGroup.setAttribute('role', 'group');
-      charGroup.setAttribute('aria-label', '選擇角色');
-      this._models.forEach(m => {
-        const btn = this._createElement('button', 'gm-btn gm-btn--char');
-        btn.dataset.model = m.file;
-        btn.textContent   = m.name;
-        btn.type          = 'button';
-        charGroup.appendChild(btn);
-      });
-      panel.appendChild(charGroup);
-      this._charGroupEl = charGroup;
+      this._btnCharSelect = this._createElement('button', 'gm-btn gm-btn--char-select');
+      this._btnCharSelect.type = 'button';
+      this._btnCharSelect.setAttribute('aria-haspopup', 'listbox');
+      this._btnCharSelect.setAttribute('aria-expanded', 'false');
+      this._btnCharSelect.innerHTML = '<span class="gm-char-select__label">選擇角色</span><span class="gm-char-select__arrow" aria-hidden="true">▾</span>';
+      panel.appendChild(this._btnCharSelect);
 
       const div1 = this._createElement('div', 'gm-panel__divider');
       div1.setAttribute('aria-hidden', 'true');
@@ -88,7 +102,7 @@ export class UIManager {
     this._btnPlayPause.title = '播放動畫';
     this._btnPlayPause.setAttribute('aria-label', '播放動畫');
     this._btnPlayPause.textContent = '▶';
-    this._btnPlayPause.disabled    = true; // 無 VMD 時 disabled
+    this._btnPlayPause.disabled    = true;
     panel.appendChild(this._btnPlayPause);
 
     // 載入 VMD 檔案
@@ -155,20 +169,33 @@ export class UIManager {
   // ── 事件綁定 ──────────────────────────────────────────────────────────
 
   _bindEvents() {
-    // 角色切換
-    if (this._charGroupEl) {
+    // 角色下拉選單
+    if (this._btnCharSelect && this._charDropdown) {
       const lastModel = localStorage.getItem('gm_last_model');
-      if (lastModel) this._setActiveCharBtn(lastModel);
-      else if (this._models.length) this._setActiveCharBtn(this._models[0].file);
+      const initFile  = lastModel ?? (this._models.length ? this._models[0].file : null);
+      if (initFile) this._syncCharSelect(initFile);
 
-      this._charGroupEl.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-model]');
-        if (!btn) return;
-        const file = btn.dataset.model;
-        this._setActiveCharBtn(file);
+      // 觸發按鈕 toggle
+      this._btnCharSelect.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._dropdownOpen ? this._closeDropdown() : this._openDropdown();
+      });
+
+      // 選擇選項
+      this._charDropdown.addEventListener('click', (e) => {
+        const opt = e.target.closest('[data-model]');
+        if (!opt) return;
+        const file = opt.dataset.model;
+        this._syncCharSelect(file);
         localStorage.setItem('gm_last_model', file);
+        this._closeDropdown();
         this._onModelSwitch(file);
       });
+
+      // 點外部關閉
+      document.addEventListener('click', () => this._closeDropdown());
+      // 阻止 dropdown 內部點擊冒泡觸發關閉
+      this._charDropdown.addEventListener('click', e => e.stopPropagation());
     }
 
     // 播放 / 暫停
@@ -178,7 +205,7 @@ export class UIManager {
 
     // 載入 VMD
     this._btnVMDLoad.addEventListener('click', () => {
-      this._vmdInput.value = ''; // 允許重新選相同檔案
+      this._vmdInput.value = '';
       this._vmdInput.click();
     });
     this._vmdInput.addEventListener('change', (e) => {
@@ -214,11 +241,35 @@ export class UIManager {
     });
   }
 
-  _setActiveCharBtn(file) {
-    if (!this._charGroupEl) return;
-    this._charGroupEl.querySelectorAll('[data-model]').forEach(btn => {
-      btn.classList.toggle('gm-btn--active', btn.dataset.model === file);
-    });
+  // ── 下拉選單內部方法 ──────────────────────────────────────────────────
+
+  _openDropdown() {
+    if (!this._charDropdown) return;
+    this._dropdownOpen = true;
+    this._charDropdown.classList.add('gm-char-dropdown--open');
+    this._btnCharSelect.setAttribute('aria-expanded', 'true');
+    this._btnCharSelect.classList.add('gm-btn--active');
+  }
+
+  _closeDropdown() {
+    if (!this._charDropdown || !this._dropdownOpen) return;
+    this._dropdownOpen = false;
+    this._charDropdown.classList.remove('gm-char-dropdown--open');
+    this._btnCharSelect.setAttribute('aria-expanded', 'false');
+    this._btnCharSelect.classList.remove('gm-btn--active');
+  }
+
+  _syncCharSelect(file) {
+    const model = this._models.find(m => m.file === file);
+    if (this._btnCharSelect) {
+      const labelEl = this._btnCharSelect.querySelector('.gm-char-select__label');
+      if (labelEl) labelEl.textContent = model ? model.name : '選擇角色';
+    }
+    if (this._charDropdown) {
+      this._charDropdown.querySelectorAll('.gm-char-option').forEach(opt => {
+        opt.classList.toggle('gm-char-option--active', opt.dataset.model === file);
+      });
+    }
   }
 
   _syncRotateBtn() {
@@ -257,9 +308,9 @@ export class UIManager {
     }, duration);
   }
 
-  /** 更新角色按鈕 active 狀態（供外部呼叫） */
+  /** 更新角色選擇狀態（供外部呼叫） */
   setActiveModel(file) {
-    this._setActiveCharBtn(file);
+    this._syncCharSelect(file);
   }
 
   /**

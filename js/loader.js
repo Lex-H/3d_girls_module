@@ -1,4 +1,4 @@
-// loader.js — 多格式模型載入器
+﻿// loader.js — 多格式模型載入器
 // 支援：GLB/GLTF（GLTFLoader）、PMX/PMD（MMDLoader）、VMD 動畫
 // 依副檔名自動選擇 loader
 
@@ -29,8 +29,15 @@ export function loadModel(url, onProgress = () => {}) {
 
 function _loadGLTF(url, onProgress) {
   return new Promise((resolve, reject) => {
-    const loader = new GLTFLoader();
+    const manager = new THREE.LoadingManager();
+    _applyURLEncoder(manager);
+    manager.onError = (failedUrl) => reject(new Error(`載入失敗: ${failedUrl}`));
 
+    let capturedScene = null;
+    // 等所有子資源（貼圖等）載完才 resolve，避免模型逐漸顯現
+    manager.onLoad = () => { if (capturedScene) resolve(capturedScene); };
+
+    const loader = new GLTFLoader(manager);
     loader.load(
       url,
       (gltf) => {
@@ -43,7 +50,7 @@ function _loadGLTF(url, onProgress) {
           }
         });
         onProgress(100);
-        resolve(model);
+        capturedScene = model;
       },
       (xhr) => {
         if (xhr.total > 0) onProgress(Math.round((xhr.loaded / xhr.total) * 100));
@@ -57,8 +64,16 @@ function _loadGLTF(url, onProgress) {
 
 function _loadPMX(url, onProgress) {
   return new Promise((resolve, reject) => {
-    const loader = new MMDLoader();
+    const manager = new THREE.LoadingManager();
+    _applyURLEncoder(manager);
+    manager.addHandler(/\.tga$/i, new TGALoader(manager));
+    manager.onError = (failedUrl) => reject(new Error(`載入失敗: ${failedUrl}`));
 
+    let capturedGroup = null;
+    // 等所有子資源（貼圖等）載完才 resolve，避免模型逐漸顯現
+    manager.onLoad = () => { if (capturedGroup) resolve(capturedGroup); };
+
+    const loader = new MMDLoader(manager);
     loader.load(
       url,
       (mesh) => {
@@ -72,7 +87,7 @@ function _loadPMX(url, onProgress) {
         mesh.receiveShadow = true;
 
         onProgress(100);
-        resolve(group);
+        capturedGroup = group;
       },
       (xhr) => {
         if (xhr.total > 0) onProgress(Math.round((xhr.loaded / xhr.total) * 100));
@@ -83,6 +98,25 @@ function _loadPMX(url, onProgress) {
 }
 
 // ── 共用工具 ──────────────────────────────────────────────────────────
+
+/**
+ * 對 LoadingManager 注入 URL encoder，將非 ASCII 路徑段 percent-encode
+ * 解決手機瀏覽器（Android/iOS）不接受非 encode URL 的問題
+ */
+function _applyURLEncoder(manager) {
+  manager.setURLModifier((url) => {
+    try {
+      const abs = new URL(url, window.location.href);
+      abs.pathname = abs.pathname
+        .split('/')
+        .map(seg => encodeURIComponent(decodeURIComponent(seg)))
+        .join('/');
+      return abs.toString();
+    } catch {
+      return url;
+    }
+  });
+}
 
 /**
  * 自動置中並讓底部落在 y=0；若高度超過 2 單位則縮放
